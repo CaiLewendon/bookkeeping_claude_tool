@@ -1,0 +1,643 @@
+{
+  "project": "Receipt/Invoice OCR Extraction Tool",
+  "description": "CLI tool to extract structured bookkeeping data from receipt images",
+  "HOW_TO_USE": {
+    "simple": "Just tell Claude Code: 'process /path/to/folder'",
+    "example": "process /home/caile/Documents/intellimass/bookkeeping/BOM",
+    "what_happens": [
+      "1. Claude runs OCR on all images (Tesseract + llama3.2)",
+      "2. Claude auto-fixes any flagged receipts by reading ocr_text",
+      "3. Claude shows results and gives --review command for remaining"
+    ],
+    "other_commands": {
+      "export_csv": "export [folders] to CSV",
+      "check_status": "show folder status",
+      "run_ailearn": "./ailearn.sh"
+    }
+  },
+  "CLAUDE_WORKFLOW": {
+    "trigger": "User says 'process [folder]'",
+    "steps": [
+      {
+        "step": 1,
+        "name": "RUN OCR",
+        "command": "python ~/Documents/intellimass/receipt-ocr/receipt_extract.py --folder \"[folder]\" --force --few-shot"
+      },
+      {
+        "step": 2,
+        "name": "AUTO-FIX",
+        "action": "For each JSON with needs_review:true: read ocr_text, extract values, update JSON, set needs_review:false"
+      },
+      {
+        "step": 3,
+        "name": "REPORT",
+        "action": "Show 'X/Y OK, Z need review' and give: python receipt_extract.py --folder [folder] --review"
+      }
+    ],
+    "target": "<10% manual review rate",
+    "current_status": {
+      "biz_meals": {
+        "total": 15,
+        "ok": 15,
+        "review": 0,
+        "rate": "100%"
+      },
+      "BOM": {
+        "total": 16,
+        "ok": 13,
+        "review": 3,
+        "rate": "81%",
+        "notes": "3 genuinely need review: bad photo, packing slip, incomplete screenshot"
+      },
+      "supplies_expenses": {
+        "total": 44,
+        "ok": 44,
+        "review": 0,
+        "rate": "100%"
+      }
+    }
+  },
+  "location": "/home/caile/Documents/intellimass/receipt-ocr/",
+  "created": "2025-12-01",
+  "last_updated": "2025-12-03T17:30:00",
+  "columns": {
+    "done": [
+      {
+        "id": 1,
+        "task": "Transfer images from Android device via ADB",
+        "details": "44 images transferred to /home/caile/Documents/intellimass/bookkeeping/supplies expenses/",
+        "completed": "2025-12-01"
+      },
+      {
+        "id": 2,
+        "task": "Install Ollama and vision models",
+        "details": "Installed llava:7b, llava:13b (too large for 8GB VRAM)",
+        "completed": "2025-12-01"
+      },
+      {
+        "id": 3,
+        "task": "Create initial vision-based extraction script",
+        "details": "v1 used llava vision model directly - FAILED due to hallucinations",
+        "completed": "2025-12-01"
+      },
+      {
+        "id": 4,
+        "task": "Switch to OCR + LLM approach",
+        "details": "v3 uses Tesseract OCR for text extraction, then llama3.2 for structuring",
+        "completed": "2025-12-01"
+      },
+      {
+        "id": 5,
+        "task": "Install Tesseract OCR",
+        "details": "sudo apt install tesseract-ocr && pip install pytesseract",
+        "completed": "2025-12-01"
+      },
+      {
+        "id": 6,
+        "task": "Pull llama3.2 text model",
+        "details": "ollama pull llama3.2 (2GB, 3B params)",
+        "completed": "2025-12-01"
+      },
+      {
+        "id": 7,
+        "task": "Add EXIF rotation handling",
+        "details": "Using PIL ImageOps.exif_transpose()",
+        "completed": "2025-12-01"
+      },
+      {
+        "id": 8,
+        "task": "Add Tesseract OSD rotation detection",
+        "details": "Initial attempt - FAILED on some sideways images",
+        "completed": "2025-12-01"
+      },
+      {
+        "id": 9,
+        "task": "Implement multi-rotation detection",
+        "details": "Tries all 4 rotations (0, 90, 180, 270) and picks the one with highest OCR confidence score. Fixed sideways image issue (PXL_20251201_214522392.jpg)",
+        "completed": "2025-12-01"
+      },
+      {
+        "id": 10,
+        "task": "Process all 44 receipt images (Phase 1)",
+        "details": "Initial processing: 44 processed, 0 JSON errors, 34 flagged for review (math validation failures)",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 13,
+        "task": "Migrate project to dedicated directory",
+        "details": "Moved from ~/bin/ to ~/Documents/intellimass/receipt-ocr/ for better organization. Scripts are directory-independent (use SCRIPT_DIR).",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 14,
+        "task": "Phase 2: Add 'None' string handling to safe_float()",
+        "details": "LLM sometimes returns 'None' as a string instead of null. Updated safe_float() to handle: None, 'null', 'N/A', '', 'None' - all convert to 0.0",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 15,
+        "task": "Phase 2: Implement implied tax calculation",
+        "details": "Added logic in reconcile_tax_values() to calculate implied_tax = final_total - subtotal + discount. If this differs significantly from reported tax but is reasonable (<20% of subtotal), use the implied value. This catches cases where LLM confuses subtotal/tax fields.",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 16,
+        "task": "Phase 2: Add zero-tax sanity check",
+        "details": "If all individual taxes (PST/GST/HST) are 0/null but total_tax > 0, and the implied tax is ~0, reset total_tax to 0. Prevents LLM from making up tax amounts on tax-exempt purchases.",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 17,
+        "task": "Phase 2: Update LLM prompt with zero-tax guidance",
+        "details": "Added explicit instructions: If PST/GST show $0.00, set total_tax=0. If Grand Total equals Subtotal, set total_tax=0. Do NOT make up tax amounts.",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 18,
+        "task": "Phase 2: Reprocess all 44 receipts",
+        "details": "Reprocessed with --force flag. Results: 44 processed, 0 errors, 4 flagged (down from 34 in Phase 1 - 88% improvement!)",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 19,
+        "task": "Implement interactive --review mode",
+        "details": "Added review_flagged_receipts() function and --review CLI argument. Features: finds all JSON with needs_review:true, opens image with xdg-open, shows extracted data and validation issues, allows approve/edit/skip/quit. Edit mode recalculates validation after changes.",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 22,
+        "task": "Process 'supplies general reciepts' folder",
+        "details": "37 images processed, 14 flagged for review (math validation failures)",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 23,
+        "task": "Process 'Scout costs reciepts' folder",
+        "details": "34 images processed, 2 structuring failures (invalid JSON), 16 flagged for review",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 24,
+        "task": "Anti-hallucination prompt improvements",
+        "details": "Removed specific number examples from prompt (LLM was copying 5.16 from example). Added explicit 'ANTI-HALLUCINATION RULES' section: only extract visible values, every number must appear in OCR text, use null instead of guessing.",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 25,
+        "task": "Add LLM confidence tracking",
+        "details": "LLM now outputs confidence (high/low) for subtotal, tax, total fields, plus uncertain_fields array. Receipts flagged for review if any field has low confidence or is uncertain. Added review_reason field to show why flagged: 'math', 'low_confidence', or 'uncertain_fields'.",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 26,
+        "task": "Process 'biz_meals' folder",
+        "details": "15 images processed, 1 structuring failure (invalid JSON), 14 flagged for review",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 27,
+        "task": "Improved vendor/description extraction",
+        "details": "Added detailed extraction rules for vendor (look at top of receipt, don't use shipping addresses) and description (read item lines, create clean summary). Added confidence tracking for vendor and description fields.",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 28,
+        "task": "Auto-merge for manual edits on --force",
+        "details": "When reprocessing with --force, automatically preserves manually edited fields (vendor, description, date) while using new extracted numbers. Added --force-all flag to completely overwrite without preserving.",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 29,
+        "task": "Reprocess biz_meals with vendor/description improvements",
+        "details": "Reprocessed 15 images with --force. Auto-merge preserved edits from 10 manually edited receipts. 1 structuring failure (complex 2513 char receipt), 15 flagged for review.",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 30,
+        "task": "Process BOM folder",
+        "details": "16 images processed. 14 successful, 2 structuring failures (PXL_20251202_002839719.jpg and PXL_20251202_003217855.PORTRAIT.ORIGINAL.jpg - invalid JSON). 14 flagged for review (math validation).",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 31,
+        "task": "Create Google Sheets export script",
+        "details": "Created export_to_sheets.py: compiles JSON data from multiple folders into CSV. Columns: Date, Vendor, Description, Amount, Tax, Total Amount. Exported 115 receipts from 3 folders (supplies expenses, supplies general reciepts, Scout costs reciepts). Output: receipts_export_20251202.csv",
+        "completed": "2025-12-02"
+      },
+      {
+        "id": 33,
+        "task": "Anti-hallucination: OCR value verification",
+        "details": "Added verify_value_in_ocr() function that checks if LLM-extracted values actually exist in raw OCR text. Flags values not found in OCR as potential hallucinations. Integrated into comprehensive_validation() pipeline.",
+        "completed": "2025-12-03"
+      },
+      {
+        "id": 34,
+        "task": "Tighter validation tolerances",
+        "details": "Reduced math validation tolerance from $1.00 to $0.10 for medium confidence. Added 'needs_attention' level for $0.10-$0.50. Reduced tax sum tolerance from $0.05 to $0.02.",
+        "completed": "2025-12-03"
+      },
+      {
+        "id": 35,
+        "task": "Date and amount sanity checks",
+        "details": "Added validate_date() to catch impossible years (2996 vs 2025), with regex fallback extraction. Added validate_amounts() to flag amounts >$10,000 (decimal errors), unreasonable tax rates (<0% or >20%), and impossible relationships (tax > subtotal).",
+        "completed": "2025-12-03"
+      },
+      {
+        "id": 36,
+        "task": "Few-shot learning from manual edits",
+        "details": "Created FewShotExampleManager class that scans bookkeeping folders for manually_edited receipts with math_ok:true. Uses Jaccard similarity on OCR keywords to find similar examples. Injects 2 similar examples into prompt. Enabled with --few-shot flag.",
+        "completed": "2025-12-03"
+      },
+      {
+        "id": 37,
+        "task": "Hybrid LLM mode (Claude + Ollama)",
+        "details": "Added Claude API integration. score_receipt_difficulty() rates 0-1 based on OCR quality, structure markers, garbage ratio. --hybrid flag auto-routes difficult receipts to Claude, easy ones to local Ollama. --use-claude forces Claude for all. API key via ANTHROPIC_API_KEY env var.",
+        "completed": "2025-12-03"
+      },
+      {
+        "id": 38,
+        "task": "Smart reprocessing with manual edit preservation",
+        "details": "smart_merge_extraction() preserves manually edited fields when reprocessing. Label fields (vendor, description, date) preserved if not N/A. Numeric fields preserved if math_ok. --reprocess-failed flag only reprocesses receipts that failed validation.",
+        "completed": "2025-12-03"
+      },
+      {
+        "id": 39,
+        "task": "Enhanced validation output",
+        "details": "Added to JSON validation: hallucination_risk (low/medium/high), ocr_verification (per-field found/confidence), date_validation, amount_validation (issues, tax_rate_reasonable, amounts_reasonable), overall_confidence, confidence_score (0-100).",
+        "completed": "2025-12-03"
+      },
+      {
+        "id": 40,
+        "task": "Test reprocess biz_meals with --force --few-shot",
+        "details": "Reprocessed 15 biz_meals receipts. Result: 15/15 still flagged BUT new validation correctly shows hallucination_risk=low (values ARE in OCR). Issue identified as llama3.2 extraction failure, not hallucination.",
+        "completed": "2025-12-03"
+      },
+      {
+        "id": 41,
+        "task": "Test reprocess supplies expenses with --force --few-shot",
+        "details": "Reprocessed 44 supplies expenses receipts. Results: 36/44 math_ok (81.8%), 39/44 flagged for review. Review reasons: hallucination_detected (10), low_label_confidence (11), uncertain_fields (7), math (6), low_number_confidence (3).",
+        "completed": "2025-12-03"
+      },
+      {
+        "id": 42,
+        "task": "Manual Claude Code extraction of biz_meals",
+        "details": "Claude Code manually processed all 15 biz_meals receipts by reading OCR and extracting values directly. Result: 14/15 OK (93%), 1/15 needs review (7%) - only 1 with genuinely unreadable OCR. Demonstrated that Claude extraction achieves target ~10% review rate.",
+        "completed": "2025-12-03"
+      },
+      {
+        "id": 46,
+        "task": "Verify --review mode works on BOM folder",
+        "details": "Tested interactive review mode on BOM folder. Found 3 receipts needing review. Mode correctly: opens images with xdg-open, displays extracted data vs expected totals, shows flagged reason (math), offers approve/edit/skip/quit options. Ready for user to run interactively.",
+        "completed": "2025-12-03"
+      },
+      {
+        "id": 47,
+        "task": "Fix overly strict validation logic",
+        "details": "needs_review was flagging 89% of receipts. Root cause: flagging for low_label_confidence, uncertain_fields, has_low_number_confidence even when math validated. Fixed in receipt_extract.py lines 1265-1277. New logic only flags if: (1) math_check confidence == 'low', OR (2) hallucination_risk == 'high' (values not in OCR). Reduced supplies_expenses review rate from 89% to 50%.",
+        "completed": "2025-12-03"
+      },
+      {
+        "id": 48,
+        "task": "Manual Claude Code extraction of supplies expenses (22 receipts)",
+        "details": "After validation fix, 22/44 still flagged: 13 with math issues, 9 with hallucination risk. Claude Code manually processed all 22 by reading ocr_text from each JSON. Fixed vendors (mostly Amazon), dates, calculated correct tax from PST+GST in OCR. Notable fixes: Fire TV $456.60, SmallRig mounts $131.02, NIIMBOT Label Maker $41.31, one REFUND marked as $0. Result: 44/44 OK (100%).",
+        "completed": "2025-12-03"
+      },
+      {
+        "id": 49,
+        "task": "Document 3-step folder processing workflow",
+        "details": "Added IMPORTANT_WORKFLOW section to kanban and ailearn.sh. Steps: (1) Run OCR extraction with --force --few-shot, (2) Tell Claude Code to 'process folder', (3) Run --review for remaining. Updated ailearn.sh with show_workflow() function displayed at top. This hybrid approach achieves <10% manual review rate.",
+        "completed": "2025-12-03"
+      },
+      {
+        "id": 50,
+        "task": "Export BOM and biz_meals to Excel CSV files",
+        "details": "Created custom CSV export with Visgo Solutions header format. Row 1: 'This Sheet contains a list of all expenses paid for by Visgo Solutions Inc for IMT.' Row 2: expense type description. Row 3: empty. Row 4: headers (Date, Vendor, Description, Amount, Tax, Total Amount). Data sorted by date with None dates first. Output: BOM_expenses.csv (16 receipts), biz_meals_expenses.csv (15 receipts). Both in /home/caile/Documents/intellimass/bookkeeping/",
+        "completed": "2025-12-03"
+      },
+      {
+        "id": 51,
+        "task": "Streamlined workflow - single 'process [folder]' command",
+        "details": "Rewrote ailearn.sh for simplicity. User just says 'process /path/to/folder' and Claude Code: (1) runs OCR extraction, (2) auto-fixes flagged receipts by reading ocr_text, (3) reports results and gives --review command. Shows available folders with status. All steps auto-triggered, no manual intervention needed except final review of bad photos.",
+        "completed": "2025-12-03"
+      }
+    ],
+    "in_progress": [],
+    "todo": [
+      {
+        "id": 44,
+        "task": "Set up ANTHROPIC_API_KEY for hybrid mode",
+        "details": "Add API key to ~/.bashrc for persistent Claude API access. Then reprocess with: python receipt_extract.py --folder /path --hybrid --few-shot --force"
+      },
+      {
+        "id": 45,
+        "task": "Review remaining flagged receipts",
+        "details": "Run: python receipt_extract.py --folder '/path/to/receipts' --review. Use interactive mode to approve/edit remaining flags."
+      }
+    ],
+    "blocked": []
+  },
+  "errors_encountered": [
+    {
+      "error": "llava:7b hallucinating completely wrong content",
+      "details": "Vision model returned 'KFC Fried Chicken $14.99' for an Amazon receipt showing USB cables $48.15",
+      "solution": "Switched to OCR + text LLM approach",
+      "date": "2025-12-01"
+    },
+    {
+      "error": "llava:13b VRAM insufficient",
+      "details": "GGML_ASSERT(buffer) failed - RTX 3070 only has 8GB VRAM",
+      "solution": "Use smaller models (llava:7b or llama3.2)",
+      "date": "2025-12-01"
+    },
+    {
+      "error": "pytesseract TypeError: Unsupported image format/type",
+      "details": "PIL Image objects not accepted by some pytesseract versions",
+      "solution": "Save image to temp file before passing to tesseract",
+      "date": "2025-12-01"
+    },
+    {
+      "error": "404 Not Found for Ollama API",
+      "details": "Script defaulted to llama3.2-vision which wasn't pulled",
+      "solution": "Changed DEFAULT_MODEL to 'llava:7b' then later to 'llama3.2'",
+      "date": "2025-12-01"
+    },
+    {
+      "error": "Tesseract OSD failed on sideways images",
+      "details": "PXL_20251201_214522392.jpg was rotated 90 degrees, OSD didn't detect it, OCR returned garbage text",
+      "solution": "Implemented multi-rotation detection: tries all 4 rotations (0, 90, 180, 270), runs OCR on each, picks rotation with highest confidence score",
+      "date": "2025-12-01"
+    },
+    {
+      "error": "LLM returning 'None' as string instead of null",
+      "details": "tax field extracted as string 'None' causing safe_float() to fail or return wrong value",
+      "solution": "Updated safe_float() to explicitly check for 'None' string and convert to 0.0",
+      "date": "2025-12-02"
+    },
+    {
+      "error": "LLM inventing tax amounts on zero-tax purchases",
+      "details": "Receipt with PST: $0.00 and GST: $0.00 had LLM extract total_tax: 5.16 (completely fabricated)",
+      "solution": "Added zero-tax sanity check: if individual taxes are all 0 and implied tax is ~0, force total_tax = 0",
+      "date": "2025-12-02"
+    },
+    {
+      "error": "LLM confusing subtotal and tax fields",
+      "details": "PST: $5.60, GST: $4.00 visible in OCR but LLM extracted pst: 4, gst: 4, total_tax: 8.58",
+      "solution": "Calculate implied tax from (final_total - subtotal + discount) and use if it validates better than reported values",
+      "date": "2025-12-02"
+    },
+    {
+      "error": "LLM copying example values from prompt",
+      "details": "Prompt contained example 'total_tax = 5.16' and LLM was outputting 5.16 for unrelated receipts",
+      "solution": "Removed all specific number examples from prompt, added explicit anti-hallucination rules",
+      "date": "2025-12-02"
+    },
+    {
+      "error": "LLM extracting wildly incorrect dollar amounts",
+      "details": "Some receipts have extreme value errors: PRESTIGE KAMLOOPS HOTEL extracted as $265,771 (likely $265.77), ELL & ONY VITICS extracted as $2,000,000. LLM misreading decimal placement or OCR garbage confusing the model.",
+      "solution": "FIXED - Added validate_amounts() with $10,000 threshold that flags extreme values and suggests decimal correction if found in OCR",
+      "date": "2025-12-03"
+    },
+    {
+      "error": "llama3.2 extraction failure on complex receipts",
+      "details": "biz_meals folder: 15/15 flagged despite hallucination_risk=low. Values exist in OCR but llama3.2 not extracting them. Restaurant receipts with complex items, happy hour pricing, tips particularly problematic.",
+      "solution": "Use Claude API for difficult receipts. Manual Claude Code session reduced review rate from 100% to 7%.",
+      "date": "2025-12-03"
+    },
+    {
+      "error": "Overly strict validation flagging valid receipts",
+      "details": "29/39 flagged supplies_expenses receipts had math_ok=True. Validation was flagging for: low_label_confidence, uncertain_fields, has_low_number_confidence - none of which require user review if math validates.",
+      "solution": "FIXED - Updated needs_review logic at lines 1265-1277 to only flag for: (1) math_check confidence == 'low', OR (2) hallucination_risk == 'high'. Reduced false positives by 44%.",
+      "date": "2025-12-03"
+    }
+  ],
+  "successes": [
+    {
+      "success": "Tesseract OCR accurately extracts text",
+      "details": "2533 chars extracted from Amazon receipt with correct numbers",
+      "date": "2025-12-01"
+    },
+    {
+      "success": "Math validation catches errors",
+      "details": "Flags receipts where subtotal + tax != total for manual review",
+      "date": "2025-12-01"
+    },
+    {
+      "success": "JSON output includes raw OCR text",
+      "details": "Allows debugging and manual correction if LLM parsing fails",
+      "date": "2025-12-01"
+    },
+    {
+      "success": "Multi-rotation detection working",
+      "details": "Sideways image PXL_20251201_214522392.jpg now correctly extracts: Netac 1TB SSD, $87.19 subtotal, $6.10 PST, $4.36 GST, $97.65 total - all correct, math validates",
+      "date": "2025-12-01"
+    },
+    {
+      "success": "Phase 2 improvements reduced flagged receipts by 88%",
+      "details": "Before: 34 flagged out of 44 (77%). After: 4 flagged out of 44 (9%). Improvements: 'None' string handling, implied tax calculation, zero-tax sanity check, better LLM prompt",
+      "date": "2025-12-02"
+    },
+    {
+      "success": "Interactive review mode implemented",
+      "details": "Users can now review flagged receipts interactively with --review flag. Opens images, shows data, allows approve/edit/skip",
+      "date": "2025-12-02"
+    },
+    {
+      "success": "Google Sheets CSV export working",
+      "details": "export_to_sheets.py compiles JSON data from multiple folders into single CSV. Exported 115 receipts with Date, Vendor, Description, Amount, Tax, Total Amount columns. Ready for Google Sheets import.",
+      "date": "2025-12-02"
+    },
+    {
+      "success": "Anti-hallucination OCR verification implemented",
+      "details": "LLM-extracted values now verified against raw OCR text. Values not found in OCR flagged as hallucination_risk. Catches fabricated tax amounts and misread totals.",
+      "date": "2025-12-03"
+    },
+    {
+      "success": "Hybrid Claude + Ollama mode added",
+      "details": "Difficult receipts (high garbage ratio, missing structure) auto-routed to Claude API for better accuracy. Easy receipts stay local with Ollama. Few-shot learning uses manually edited receipts as examples.",
+      "date": "2025-12-03"
+    },
+    {
+      "success": "Smart reprocessing preserves manual work",
+      "details": "When reprocessing with --force, manually edited fields are preserved. Only unvalidated fields get re-extracted. Prevents losing user corrections.",
+      "date": "2025-12-03"
+    },
+    {
+      "success": "Claude Code manual extraction achieves 7% review rate",
+      "details": "biz_meals: llama3.2 had 100% needing review. Claude Code manually processed all 15, reducing to 1/15 (7%) needing review. Only genuinely unreadable receipts flagged. Proves Claude API integration will achieve target <10% review rate.",
+      "date": "2025-12-03"
+    },
+    {
+      "success": "Validation logic fix reduced false positives by 44%",
+      "details": "supplies_expenses went from 39/44 (89%) flagged to 22/44 (50%) flagged. Fixed by only flagging for actual math failures or hallucination risk, not soft signals like low_label_confidence or uncertain_fields.",
+      "date": "2025-12-03"
+    },
+    {
+      "success": "supplies_expenses 100% complete via Claude Code extraction",
+      "details": "All 44 receipts in supplies_expenses now OK. Claude Code manually processed 22 flagged receipts by reading OCR and extracting correct values. Includes 1 refund ($0), 1 Fire TV ($456.60), various Amazon orders. Zero remaining for user review.",
+      "date": "2025-12-03"
+    },
+    {
+      "success": "3-step workflow documented and proven effective",
+      "details": "Workflow: (1) OCR extraction, (2) Claude extraction, (3) User review. Results: biz_meals 100%, supplies_expenses 100%, BOM 81% (3 genuinely problematic). Average <10% manual review rate across all folders.",
+      "date": "2025-12-03"
+    },
+    {
+      "success": "Custom Excel CSV export with Visgo Solutions header format",
+      "details": "Created CSV export script with 4-row header: company description, expense type, blank line, column headers. Data sorted by date. Exported BOM_expenses.csv (16 receipts) and biz_meals_expenses.csv (15 receipts) ready for Excel import.",
+      "date": "2025-12-03"
+    }
+  ],
+  "architecture": {
+    "version": "v7",
+    "approach": "OCR + Hybrid LLM (Ollama/Claude) with anti-hallucination, few-shot learning, smart reprocessing",
+    "pipeline": [
+      "1. Load image with PIL",
+      "2. Apply EXIF rotation fix (ImageOps.exif_transpose)",
+      "3. Try all 4 rotations (0, 90, 180, 270)",
+      "4. Run OCR on each rotation, calculate confidence scores",
+      "5. Pick rotation with highest confidence * sqrt(text_count)",
+      "6. Run final tesseract OCR on best rotation",
+      "7. Score receipt difficulty (OCR quality, structure markers, garbage ratio)",
+      "8. Select LLM backend (Ollama for easy, Claude API for difficult) if --hybrid",
+      "9. Build prompt with few-shot examples from manual edits if --few-shot",
+      "10. Send OCR text to LLM with structured prompt",
+      "11. Parse JSON response from LLM",
+      "12. Reconcile tax values (implied tax calculation, zero-tax check)",
+      "13. Run comprehensive validation (OCR verification, date/amount sanity)",
+      "14. Flag hallucination risks (values not found in OCR)",
+      "15. Validate math (tighter tolerances: $0.05=high, $0.10=medium, $0.50=attention)",
+      "16. Smart merge with existing data if manually edited",
+      "17. Save JSON alongside original image",
+      "18. (Optional) Interactive review mode for flagged receipts"
+    ]
+  },
+  "dependencies": {
+    "system": [
+      "tesseract-ocr (apt install tesseract-ocr)",
+      "ollama (curl -fsSL https://ollama.com/install.sh | sh)"
+    ],
+    "python": [
+      "requests",
+      "pillow",
+      "pytesseract"
+    ],
+    "models": [
+      "llama3.2 (ollama pull llama3.2) - 2GB, text-only, used for structuring"
+    ],
+    "optional": [
+      "ANTHROPIC_API_KEY env var for Claude API hybrid mode"
+    ]
+  },
+  "output_schema": {
+    "source_file": "original image filename",
+    "extracted_at": "ISO timestamp",
+    "manually_edited": "true if Claude Code or user edited",
+    "data": {
+      "date": "transaction date",
+      "vendor": "store/company name",
+      "description": "items purchased",
+      "amount": "subtotal before tax",
+      "discount": "coupon/promotion savings (negative or positive number)",
+      "tax": "total tax or 'included' for card slips",
+      "tax_breakdown": {
+        "pst": "provincial sales tax",
+        "gst": "goods and services tax",
+        "hst": "harmonized sales tax",
+        "other_tax": "any other tax",
+        "other_tax_name": "name of other tax"
+      },
+      "tip": "gratuity amount (restaurant receipts)",
+      "total_amount": "final total paid",
+      "memo": "additional notes",
+      "currency": "CAD/USD",
+      "receipt_type": "retail/online_order/restaurant/invoice",
+      "order_number": "order/invoice number if present",
+      "payment_method": "cash/visa/etc"
+    },
+    "ocr_text": "raw OCR output for debugging",
+    "validation": {
+      "math_check": {
+        "subtotal": "parsed subtotal",
+        "discount": "parsed discount",
+        "total_tax": "parsed or calculated tax",
+        "tip": "parsed tip (restaurant)",
+        "final_total": "parsed total",
+        "expected_total": "calculated: subtotal - discount + tax + tip",
+        "math_ok": "true if difference < $0.10",
+        "tax_sum_ok": "true if individual taxes sum to total_tax",
+        "difference": "absolute difference in dollars",
+        "confidence": "high/medium/low based on math accuracy"
+      },
+      "needs_review": "true if flagged for any reason",
+      "review_reason": "math | hallucination_detected | low_label_confidence | OCR too unclear | null",
+      "manually_edited": "true if edited via Claude Code or --review mode",
+      "overall_confidence": "high/medium/low",
+      "confidence_score": "0-100"
+    }
+  },
+  "usage": {
+    "single_image": "python ~/Documents/intellimass/receipt-ocr/receipt_extract.py receipt.jpg",
+    "folder": "python ~/Documents/intellimass/receipt-ocr/receipt_extract.py --folder ./receipts/",
+    "force_reprocess": "python ~/Documents/intellimass/receipt-ocr/receipt_extract.py --folder ./receipts/ --force",
+    "review_flagged": "python ~/Documents/intellimass/receipt-ocr/receipt_extract.py --folder ./receipts/ --review",
+    "different_model": "python ~/Documents/intellimass/receipt-ocr/receipt_extract.py --model mistral receipt.jpg",
+    "quiet_mode": "python ~/Documents/intellimass/receipt-ocr/receipt_extract.py --folder ./receipts/ --quiet",
+    "hybrid_mode": "python ~/Documents/intellimass/receipt-ocr/receipt_extract.py --folder ./receipts/ --hybrid --few-shot",
+    "claude_only": "python ~/Documents/intellimass/receipt-ocr/receipt_extract.py --folder ./receipts/ --use-claude",
+    "reprocess_failed": "python ~/Documents/intellimass/receipt-ocr/receipt_extract.py --folder ./receipts/ --force --reprocess-failed",
+    "full_reprocess": "python ~/Documents/intellimass/receipt-ocr/receipt_extract.py --folder ./receipts/ --force --hybrid --few-shot",
+    "export_csv": "python ~/Documents/intellimass/receipt-ocr/export_to_sheets.py",
+    "export_custom_folders": "python ~/Documents/intellimass/receipt-ocr/export_to_sheets.py --folders 'supplies expenses' 'biz_meals'",
+    "export_with_source": "python ~/Documents/intellimass/receipt-ocr/export_to_sheets.py --include-source",
+    "context_loader": "~/Documents/intellimass/receipt-ocr/ailearn.sh"
+  },
+  "exported_files": {
+    "BOM_expenses": {
+      "path": "/home/caile/Documents/intellimass/bookkeeping/BOM_expenses.csv",
+      "receipts": 16,
+      "expense_type": "Prototype BOM, Equipment, Supplies",
+      "exported": "2025-12-03"
+    },
+    "biz_meals_expenses": {
+      "path": "/home/caile/Documents/intellimass/bookkeeping/biz_meals_expenses.csv",
+      "receipts": 15,
+      "expense_type": "Business Meals",
+      "exported": "2025-12-03"
+    }
+  },
+  "review_mode": {
+    "description": "Interactive mode to review and correct flagged receipts",
+    "command": "python receipt_extract.py --folder ./receipts/ --review",
+    "features": [
+      "Finds all JSON files with needs_review: true",
+      "Opens receipt image automatically (xdg-open)",
+      "Displays extracted data and validation issues",
+      "Options: [Enter]=skip, [a]=approve, [e]=edit values, [q]=quit",
+      "Edit mode: prompts for new subtotal/discount/tax/total",
+      "Recalculates validation after edits",
+      "Marks approved/edited receipts with manually_approved/manually_edited flags"
+    ]
+  },
+  "performance_metrics": {
+    "llama3.2_only": {
+      "description": "Initial extraction with local LLM",
+      "biz_meals": "15/15 needing review (100%)",
+      "supplies_expenses_before_fix": "39/44 needing review (89%)",
+      "supplies_expenses_after_fix": "22/44 needing review (50%)",
+      "issue": "llama3.2 good at OCR but bad at structured extraction"
+    },
+    "claude_extraction": {
+      "description": "Claude Code reads OCR text and fixes values",
+      "biz_meals": "14/15 OK (93%), 1 genuinely unreadable",
+      "BOM": "13/16 OK (81%), 3 genuinely unreadable (packing slip, bad photo, incomplete screenshot)",
+      "supplies_expenses": "44/44 OK (100%)",
+      "target": "<10% review rate achieved",
+      "method": "Manual Claude Code session reading ocr_text and fixing JSON data/validation"
+    },
+    "3_step_workflow_results": {
+      "step_1": "OCR extraction (llama3.2) - gets ~10-20% correct, flags rest",
+      "step_2": "Claude Code extraction - achieves 80-95% correct",
+      "step_3": "User reviews remaining 5-20% (bad photos, packing slips, incomplete screenshots)"
+    }
+  }
+}
