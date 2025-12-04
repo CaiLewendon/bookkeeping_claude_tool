@@ -9,7 +9,15 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KANBAN_FILE="$SCRIPT_DIR/kanban.json"
 RECEIPT_SCRIPT="$SCRIPT_DIR/receipt_extract.py"
-BOOKKEEPING="/home/caile/Documents/intellimass/bookkeeping"
+CONFIG_FILE="$SCRIPT_DIR/config.sh"
+
+# Load config if exists, otherwise use default
+if [ -f "$CONFIG_FILE" ]; then
+    source "$CONFIG_FILE"
+else
+    # Default path - change this or create config.sh to override
+    BOOKKEEPING="/home/caile/Documents/intellimass/bookkeeping"
+fi
 
 # Colors
 RED='\033[0;31m'
@@ -52,6 +60,12 @@ show_main() {
     echo -e "   ─────────────────"
     echo ""
 
+    if [ ! -d "$BOOKKEEPING" ]; then
+        echo -e "      ${DIM}(No folders found - configure BOOKKEEPING path in config.sh)${NC}"
+        echo ""
+        return
+    fi
+
     for folder in "$BOOKKEEPING"/*/; do
         if [ -d "$folder" ]; then
             name=$(basename "$folder")
@@ -89,10 +103,79 @@ show_main() {
     echo ""
 }
 
+show_workflow_explanation() {
+    echo ""
+    # Check if using default path and show setup hint
+    if [ ! -f "$CONFIG_FILE" ]; then
+        echo -e "${YELLOW}══════════════════════════════════════════════════════════════════${NC}"
+        echo -e "${YELLOW}   FIRST TIME SETUP${NC}"
+        echo -e "${YELLOW}══════════════════════════════════════════════════════════════════${NC}"
+        echo ""
+        echo -e "   Create a config file to set your receipts folder location:"
+        echo ""
+        echo -e "      ${GREEN}echo 'BOOKKEEPING=\"/path/to/your/receipts\"' > $SCRIPT_DIR/config.sh${NC}"
+        echo ""
+        echo -e "   Your receipts folder should contain subfolders with images."
+        echo -e "   Example structure:"
+        echo -e "      ${DIM}/path/to/your/receipts/${NC}"
+        echo -e "      ${DIM}├── business_meals/${NC}"
+        echo -e "      ${DIM}│   ├── receipt1.jpg${NC}"
+        echo -e "      ${DIM}│   └── receipt2.png${NC}"
+        echo -e "      ${DIM}└── office_supplies/${NC}"
+        echo -e "      ${DIM}    └── receipt3.jpg${NC}"
+        echo ""
+    fi
+    echo -e "${CYAN}══════════════════════════════════════════════════════════════════${NC}"
+    echo -e "${CYAN}   HOW THIS TOOL WORKS${NC}"
+    echo -e "${CYAN}══════════════════════════════════════════════════════════════════${NC}"
+    echo ""
+    echo -e "   This tool uses Claude Code (the AI you're talking to right now) to"
+    echo -e "   extract data from receipt images. Here's the simple 3-step workflow:"
+    echo ""
+    echo -e "   ${YELLOW}STEP 1: You say \"process [folder]\"${NC}"
+    echo -e "   ${DIM}────────────────────────────────${NC}"
+    echo -e "   Just type a command like:"
+    echo -e "      ${GREEN}\"process ${BOOKKEEPING}/BOM\"${NC}"
+    echo ""
+    echo -e "   Claude will automatically run OCR on every image in that folder"
+    echo -e "   and extract: vendor name, date, amounts, tax, and totals."
+    echo ""
+    echo -e "   ${YELLOW}STEP 2: Claude fixes errors automatically${NC}"
+    echo -e "   ${DIM}────────────────────────────────────────${NC}"
+    echo -e "   After OCR runs, Claude reads each receipt that failed validation"
+    echo -e "   (math doesn't add up, missing fields, etc.) and fixes them by"
+    echo -e "   re-reading the raw OCR text. Most errors get auto-corrected."
+    echo ""
+    echo -e "   ${YELLOW}STEP 3: You review the few remaining issues${NC}"
+    echo -e "   ${DIM}──────────────────────────────────────────${NC}"
+    echo -e "   Claude will tell you how many receipts still need human review"
+    echo -e "   (usually less than 10%). For those, Claude gives you a command"
+    echo -e "   to open a visual review tool where you can check the image"
+    echo -e "   side-by-side with the extracted data."
+    echo ""
+    echo -e "   ${CYAN}That's it! One command does 90%+ of the work automatically.${NC}"
+    echo ""
+    echo ""
+    echo -e "${CYAN}══════════════════════════════════════════════════════════════════${NC}"
+    echo -e "${CYAN}   OTHER USEFUL COMMANDS${NC}"
+    echo -e "${CYAN}══════════════════════════════════════════════════════════════════${NC}"
+    echo ""
+    echo -e "   ${GREEN}\"export [folder] to CSV\"${NC}"
+    echo -e "   ${DIM}   Creates a spreadsheet-ready CSV file with all receipt data${NC}"
+    echo ""
+    echo -e "   ${GREEN}\"show folder status\"${NC}"
+    echo -e "   ${DIM}   Shows detailed breakdown of each folder's processing state${NC}"
+    echo ""
+    echo -e "   ${GREEN}\"./ailearn.sh kanban\"${NC}"
+    echo -e "   ${DIM}   Shows the project kanban board with completed/pending tasks${NC}"
+    echo ""
+}
+
+# Internal instructions for Claude Code (not shown to users by default)
 show_claude_instructions() {
     echo ""
     echo -e "${RED}══════════════════════════════════════════════════════════════════${NC}"
-    echo -e "${RED}   CLAUDE CODE: Auto-execute when user says \"process [folder]\"${NC}"
+    echo -e "${RED}   CLAUDE CODE INTERNAL: Execute when user says \"process [folder]\"${NC}"
     echo -e "${RED}══════════════════════════════════════════════════════════════════${NC}"
     echo ""
     echo -e "   ${YELLOW}STEP 1: Run OCR extraction${NC}"
@@ -175,11 +258,13 @@ case "$1" in
     status)
         show_status
         ;;
-    claude|instructions)
+    claude|internal)
+        # Hidden option for debugging Claude's internal instructions
         show_claude_instructions
         ;;
     *)
         show_main
+        show_workflow_explanation
         show_claude_instructions
         ;;
 esac

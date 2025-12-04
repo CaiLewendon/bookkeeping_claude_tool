@@ -1,0 +1,9 @@
+# User-specific configuration
+config.sh
+
+# Python
+__pycache__/
+*.pyc
+
+# OS files
+.DS_Store

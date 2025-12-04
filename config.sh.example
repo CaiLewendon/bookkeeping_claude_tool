@@ -1,0 +1,4 @@
+# Receipt OCR Tool Configuration
+# Copy this file to config.sh and edit the path below
+
+BOOKKEEPING="/path/to/your/receipts/folder"
